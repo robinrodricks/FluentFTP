@@ -145,7 +145,8 @@ namespace FluentFTP {
 				}
 
 				// record that this file should exist
-				shouldExist.Add(remoteFile.ToLowerInvariant(), true);
+				// (paths that differ only by case share one entry)
+				shouldExist[remoteFile.ToLowerInvariant()] = true;
 
 				// absorb errors
 				filesToTransfer.Add(result);
