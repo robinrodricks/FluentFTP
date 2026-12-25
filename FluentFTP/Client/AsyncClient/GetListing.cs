@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Net.Sockets;
 using System.Text;
 using System.Collections.Generic;
 using FluentFTP.Exceptions;
@@ -415,6 +416,18 @@ namespace FluentFTP {
 						// retry once more, but do not go into a infinite recursion loop here
 						// note: this will cause an automatic reconnect in Execute(...)
 						Log(FtpTraceLevel.Verbose, "Warning:  Retry GetListing once more due to control connection disconnect");
+						return await GetListingInternal(listcmd, options, false, token);
+					}
+					else {
+						throw;
+					}
+				}
+
+				// Fix #1887: The data connection was reset, so the listing may be incomplete
+				if (ioEx.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionReset }) {
+					if (retry) {
+						// retry once more, but do not go into a infinite recursion loop here
+						Log(FtpTraceLevel.Verbose, "Warning:  Retry GetListing once more due to data connection reset");
 						return await GetListingInternal(listcmd, options, false, token);
 					}
 					else {
