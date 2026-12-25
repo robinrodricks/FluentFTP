@@ -77,7 +77,8 @@ namespace FluentFTP.Client.Modules {
 			if (FileRuleModule.FilePassesRules(client, result, rules, true)) {
 
 				// record that this file should exist
-				shouldExist.Add(remoteFile.ToLowerInvariant(), true);
+				// (paths that differ only by case share one entry)
+				shouldExist[remoteFile.ToLowerInvariant()] = true;
 
 				// absorb errors
 				filesToUpload.Add(result);
