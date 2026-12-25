@@ -432,6 +432,22 @@ namespace FluentFTP.Tests.Unit {
 			TestParsing(parser, "/", sample, expected);
 
 		}
+
+		[Fact]
+		public void UnixSymlinkWithoutTarget() {
+			var parser = new FtpListParser(new FtpClient());
+			parser.Init(FtpOperatingSystem.Unix);
+
+			// some servers omit the " -> target" part, for example vsftpd if it cannot read the link
+			var item = parser.ParseSingleLine("/", "lrwxrwxrwx   1 user1  user1      9 Sep 27  2011 data.0000", new List<FtpCapability>(), false);
+
+			Assert.NotNull(item);
+			Assert.Equal(FtpObjectType.Link, item.Type);
+			Assert.Equal("data.0000", item.Name);
+			Assert.Equal("/data.0000", item.FullName);
+			Assert.Null(item.LinkTarget);
+		}
+
 		[Fact]
 		public void NonStop() {
 			var parser = new FtpListParser(new FtpClient());

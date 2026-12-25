@@ -117,7 +117,7 @@ namespace FluentFTP.Helpers.Parsers {
 			if (isLink) {
 				file.Type = FtpObjectType.Link;
 				file.LinkCount = linkCount;
-				file.LinkTarget = linkedname.Trim();
+				file.LinkTarget = linkedname?.Trim(); // null if the server did not send the target
 			}
 
 			file.RawGroup = group;
