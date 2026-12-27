@@ -61,6 +61,10 @@ namespace FluentFTP {
 				return results;
 			}
 
+			// make the remote path absolute, because it is compared with the absolute paths returned by GetListing.
+			// if they differ then Mirror mode deletes all the files that were just uploaded (#1580)
+			remoteFolder = (await GetAbsolutePathAsync(remoteFolder, token)).EnsurePostfix("/");
+
 			// flag to determine if existence checks are required
 			var checkFileExistence = true;
 
