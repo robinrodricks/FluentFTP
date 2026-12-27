@@ -1287,6 +1287,7 @@ namespace FluentFTP {
 				}
 #if !NETSTANDARD
 				catch (ObjectDisposedException) {
+					token.ThrowIfCancellationRequested();
 					throw new TimeoutException("Timed out trying to connect!");
 				}
 #endif
@@ -1295,6 +1296,7 @@ namespace FluentFTP {
 					throw new TimeoutException("Timed out trying to connect!");
 				}
 
+				token.ThrowIfCancellationRequested();
 				return m_socket.Connected;
 			}
 		}
