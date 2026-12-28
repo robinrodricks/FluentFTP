@@ -1296,7 +1296,11 @@ namespace FluentFTP {
 					throw new TimeoutException("Timed out trying to connect!");
 				}
 
-				token.ThrowIfCancellationRequested();
+				if (token.IsCancellationRequested) {
+					DisposeSocket();
+					token.ThrowIfCancellationRequested();
+				}
+
 				return m_socket.Connected;
 			}
 		}
