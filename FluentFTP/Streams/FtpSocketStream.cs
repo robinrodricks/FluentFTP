@@ -17,7 +17,6 @@ using FluentFTP.Streams;
 
 namespace FluentFTP {
 
-
 	/// <summary>
 	/// Stream class used for talking. Used by FtpClient, extended by FtpDataStream
 	/// </summary>
