@@ -1287,12 +1287,18 @@ namespace FluentFTP {
 				}
 #if !NETSTANDARD
 				catch (ObjectDisposedException) {
+					token.ThrowIfCancellationRequested();
 					throw new TimeoutException("Timed out trying to connect!");
 				}
 #endif
 				catch (SocketException ex) when (ex.SocketErrorCode is SocketError.OperationAborted or SocketError.TimedOut) {
 					token.ThrowIfCancellationRequested();
 					throw new TimeoutException("Timed out trying to connect!");
+				}
+
+				if (token.IsCancellationRequested) {
+					DisposeSocket();
+					token.ThrowIfCancellationRequested();
 				}
 
 				return m_socket.Connected;
