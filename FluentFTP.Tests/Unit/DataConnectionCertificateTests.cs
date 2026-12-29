@@ -12,6 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using FluentFTP.BouncyCastle;
 using FluentFTP.Client.BaseClient;
+using FluentFTP.Xunit.Attributes;
 using Xunit;
 
 namespace FluentFTP.Tests.Unit {
@@ -209,6 +210,42 @@ namespace FluentFTP.Tests.Unit {
 			}, validations);
 		}
 
+		// AI-assisted regression test for uploads closed with unread TLS 1.3 session tickets.
+		[SkippableTheory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public async Task Tls13UploadIsComplete(bool asynchronous) {
+			if (OperatingSystem.IsMacOS() || (OperatingSystem.IsWindows() && !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348))) {
+				throw new SkipTestException("This system does not support TLS 1.3");
+			}
+
+			using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+			// Keep data queued past the async client's 100 ms pause before closing.
+			using var server = new LoopbackFtpsServer(m_serverCertificate, m_serverCertificate, deadline.Token,
+				SslProtocols.Tls13, uploadReadDelay: 500);
+			using var client = CreateClient(asynchronous, "SslStream", server.Port);
+			client.Config.SslProtocols = SslProtocols.Tls13;
+			client.ValidateCertificate += (_, e) => e.Accept = IsServerCertificate(e.Certificate);
+
+			var payload = RandomNumberGenerator.GetBytes(70000);
+			FtpStatus status;
+			if (client is AsyncFtpClient asyncClient) {
+				await asyncClient.Connect(deadline.Token);
+				status = await asyncClient.UploadBytes(payload, "/upload.bin", FtpRemoteExists.NoCheck, token: deadline.Token);
+				await asyncClient.Disconnect(deadline.Token);
+			}
+			else {
+				var syncClient = (FtpClient)client;
+				syncClient.Connect();
+				status = syncClient.UploadBytes(payload, "/upload.bin", FtpRemoteExists.NoCheck);
+				syncClient.Disconnect();
+			}
+
+			await server.Completion.WaitAsync(deadline.Token);
+			Assert.Equal(FtpStatus.Success, status);
+			Assert.Equal(payload, server.UploadedBytes);
+		}
+
 		private static bool IsServerCertificate(X509Certificate certificate) =>
 			HashOf(certificate) == m_serverCertificate.GetCertHashString(HashAlgorithmName.SHA256);
 
@@ -330,13 +367,18 @@ namespace FluentFTP.Tests.Unit {
 			private readonly TcpListener m_listener = new TcpListener(IPAddress.Loopback, 0);
 			private readonly X509Certificate2 m_controlCertificate;
 			private readonly X509Certificate2 m_dataCertificate;
+			private readonly SslProtocols m_protocol;
+			private readonly int m_uploadReadDelay;
 			private readonly MemoryStream m_uploaded = new MemoryStream();
 			private readonly List<string> m_commands = new List<string>();
 			private TcpListener? m_dataListener;
 
-			internal LoopbackFtpsServer(X509Certificate2 controlCertificate, X509Certificate2 dataCertificate, CancellationToken token) {
+			internal LoopbackFtpsServer(X509Certificate2 controlCertificate, X509Certificate2 dataCertificate, CancellationToken token,
+				SslProtocols protocol = SslProtocols.Tls12, int uploadReadDelay = 0) {
 				m_controlCertificate = controlCertificate;
 				m_dataCertificate = dataCertificate;
+				m_protocol = protocol;
+				m_uploadReadDelay = uploadReadDelay;
 				m_listener.Start();
 				Completion = Task.Run(() => Serve(token));
 			}
@@ -360,9 +402,9 @@ namespace FluentFTP.Tests.Unit {
 				}
 			}
 
-			private static SslServerAuthenticationOptions Options(X509Certificate2 certificate) => new SslServerAuthenticationOptions {
+			private SslServerAuthenticationOptions Options(X509Certificate2 certificate) => new SslServerAuthenticationOptions {
 				ServerCertificate = certificate,
-				EnabledSslProtocols = SslProtocols.Tls12,
+				EnabledSslProtocols = m_protocol,
 			};
 
 			private async Task<SslStream?> AuthenticateControl(Stream stream, CancellationToken token) {
@@ -400,6 +442,10 @@ namespace FluentFTP.Tests.Unit {
 						switch (verb) {
 							case "EPSV":
 								m_dataListener = new TcpListener(IPAddress.Loopback, 0);
+								if (m_uploadReadDelay > 0) {
+									// Keep part of the upload in the client's send buffer until the server starts reading.
+									m_dataListener.Server.ReceiveBufferSize = 8192;
+								}
 								m_dataListener.Start();
 								await writer.WriteLineAsync($"229 Entering Extended Passive Mode (|||{((IPEndPoint)m_dataListener.LocalEndpoint).Port}|)");
 								break;
@@ -442,6 +488,9 @@ namespace FluentFTP.Tests.Unit {
 
 					try {
 						if (upload) {
+							if (m_uploadReadDelay > 0) {
+								await Task.Delay(m_uploadReadDelay, token);
+							}
 							var buffer = new byte[8192];
 							int read;
 							while ((read = await tls.ReadAsync(buffer, token)) > 0) {

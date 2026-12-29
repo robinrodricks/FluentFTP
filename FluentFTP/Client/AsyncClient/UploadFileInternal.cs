@@ -301,7 +301,7 @@ namespace FluentFTP {
 				LogWithPrefix(FtpTraceLevel.Verbose, successText);
 
 				// disconnect FTP stream before exiting
-				await ((FtpDataStream)upStream).DisposeAsync();
+				await ((FtpDataStream)upStream).DisposeAsync(token);
 
 				// listen for a success/failure reply or out of band data (like NOOP responses)
 				// GetReply(true) means: Exhaust any NOOP responses
@@ -334,8 +334,9 @@ namespace FluentFTP {
 			catch (Exception ex1) {
 				// close stream before throwing error
 				try {
-					if (upStream != null) {
-						await ((FtpDataStream)upStream).DisposeAsync();
+					if (upStream is FtpDataStream data) {
+						data.ConnectionState = FtpConnectionState.PendingDisconnect;
+						await data.DisposeAsync();
 					}
 				}
 				catch (Exception) {
@@ -365,7 +366,10 @@ namespace FluentFTP {
 			try {
 				// if resume possible
 				if (ex.IsResumeAllowed()) {
-					// dispose the old bugged out stream
+					// A failed upload should not wait for the peer to close.
+					if (upStream is FtpDataStream data) {
+						data.ConnectionState = FtpConnectionState.PendingDisconnect;
+					}
 #if NET5_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
 					await upStream.DisposeAsync();
 #else
