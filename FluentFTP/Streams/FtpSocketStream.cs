@@ -17,7 +17,6 @@ using FluentFTP.Streams;
 
 namespace FluentFTP {
 
-
 	/// <summary>
 	/// Stream class used for talking. Used by FtpClient, extended by FtpDataStream
 	/// </summary>
@@ -818,6 +817,7 @@ namespace FluentFTP {
 			ar = BaseStream.BeginWrite(buffer, offset, count, null, null);
 			bool success = ar.AsyncWaitHandle.WaitOne(m_writeTimeout, true);
 			if (!success) {
+			    ConnectionState = FtpConnectionState.PendingDisconnect;
 				Close();
 				throw new TimeoutException("Timed out trying to write data to the socket stream!");
 			}
