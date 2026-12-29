@@ -1893,36 +1893,37 @@ namespace FluentFTP {
 		/// </summary>
 #if NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
 		public virtual async ValueTask CloseAsync(CancellationToken token = default(CancellationToken)) {
-			await DisposeAsync();
-		}
 #else
 		public virtual async Task CloseAsync(CancellationToken token = default(CancellationToken)) {
-			await DisposeAsync();
-		}
 #endif
+			await(token.CanBeCanceled? DisposeAsync(token) : DisposeAsync());
+		}
+
 
 		/// <summary>
 		/// DisposeAsync, disconnects from server
 		/// </summary>
 #if NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
-		public override async ValueTask DisposeAsync() {
-			await DisposeAsyncCore();
-			GC.SuppressFinalize(this);
-		}
+		public override ValueTask DisposeAsync() => DisposeAsync(default);
+		internal async ValueTask DisposeAsync(CancellationToken token) {
 #else
-		public async Task DisposeAsync() {
-			await DisposeAsyncCore();
+		public /*override*/Task DisposeAsync() => DisposeAsync(default);
+		internal async Task DisposeAsync(CancellationToken token) {
+#endif
+			await DisposeAsyncCore(token);
 			GC.SuppressFinalize(this);
 		}
-#endif
 
 		/// <summary>
 		/// Disconnects from server, actually
 		/// </summary>
 #if NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
-		protected async ValueTask DisposeAsyncCore() {
+		protected ValueTask DisposeAsyncCore() => DisposeAsyncCore(default);
+		private async ValueTask DisposeAsyncCore(CancellationToken token) {
 #else
-		protected async Task DisposeAsyncCore() {
+		protected Task DisposeAsyncCore() => DisposeAsyncCore(default);
+
+		private async Task DisposeAsyncCore(CancellationToken token) {
 #endif
 			if (IsControlConnection) {
 				if (Client.Status.NoopDaemonEnable) {
