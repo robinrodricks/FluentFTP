@@ -1,16 +1,15 @@
 ﻿using System;
-using System.IO;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
-using FluentFTP.Streams;
-using FluentFTP.Helpers;
-using FluentFTP.Exceptions;
-using FluentFTP.Client.Modules;
+using System.IO;
+using System.Security.Authentication;
 using System.Threading;
 using System.Threading.Tasks;
+
+using FluentFTP.Client.Modules;
+using FluentFTP.Exceptions;
+using FluentFTP.Helpers;
 using FluentFTP.Proxy.AsyncProxy;
-using System.Security.Authentication;
+using FluentFTP.Streams;
 
 namespace FluentFTP {
 	public partial class AsyncFtpClient {
@@ -210,6 +209,7 @@ namespace FluentFTP {
 					disposeOutStream = false;
 				}
 
+				((FtpDataStream)downStream).ConnectionState = FtpConnectionState.PendingDisconnect;
 				await ((FtpDataStream)downStream).DisposeAsync();
 
 				if (earlySuccess) {
@@ -248,6 +248,7 @@ namespace FluentFTP {
 				// close stream before throwing error
 				try {
 					if (downStream != null) {
+						((FtpDataStream)downStream).ConnectionState = FtpConnectionState.PendingDisconnect;
 						await ((FtpDataStream)downStream).DisposeAsync();
 					}
 				}
@@ -295,6 +296,7 @@ namespace FluentFTP {
 				// if resume possible
 				if (ex.IsResumeAllowed()) {
 					// dispose the old bugged out stream
+					((FtpDataStream)downStream).ConnectionState = FtpConnectionState.PendingDisconnect;
 					await ((FtpDataStream)downStream).DisposeAsync();
 					LogWithPrefix(FtpTraceLevel.Info, "Attempting download resume from offset " + offset);
 
