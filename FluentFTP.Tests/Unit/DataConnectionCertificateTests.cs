@@ -215,7 +215,7 @@ namespace FluentFTP.Tests.Unit {
 		[InlineData(false)]
 		[InlineData(true)]
 		public async Task Tls13UploadIsComplete(bool asynchronous) {
-			if (OperatingSystem.IsMacOS() || (OperatingSystem.IsWindows() && !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348))) {
+			if (OperatingSystem.IsMacOS() || (OperatingSystem.IsWindows() && !OperatingSystem.IsWindowsVersionAtLeast(10, build: 20348))) {
 				throw new SkipTestException("This system does not support TLS 1.3");
 			}
 
