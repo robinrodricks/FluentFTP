@@ -210,6 +210,7 @@ namespace FluentFTP {
 					disposeOutStream = false;
 				}
 
+				((FtpDataStream)downStream).ConnectionState = FtpConnectionState.PendingDisconnect;
 				await ((FtpDataStream)downStream).DisposeAsync();
 
 				if (earlySuccess) {
@@ -248,6 +249,7 @@ namespace FluentFTP {
 				// close stream before throwing error
 				try {
 					if (downStream != null) {
+						((FtpDataStream)downStream).ConnectionState = FtpConnectionState.PendingDisconnect;
 						await ((FtpDataStream)downStream).DisposeAsync();
 					}
 				}
@@ -295,6 +297,7 @@ namespace FluentFTP {
 				// if resume possible
 				if (ex.IsResumeAllowed()) {
 					// dispose the old bugged out stream
+					((FtpDataStream)downStream).ConnectionState = FtpConnectionState.PendingDisconnect;
 					await ((FtpDataStream)downStream).DisposeAsync();
 					LogWithPrefix(FtpTraceLevel.Info, "Attempting download resume from offset " + offset);
 
