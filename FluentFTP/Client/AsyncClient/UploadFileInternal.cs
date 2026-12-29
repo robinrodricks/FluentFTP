@@ -367,7 +367,7 @@ namespace FluentFTP {
 					// dispose the old bugged out stream
 					((FtpDataStream)upStream).ConnectionState = FtpConnectionState.PendingDisconnect;
 #if NET5_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-					await upStream.DisposeAsync(token);
+					await ((FtpDataStream)upStream).DisposeAsync(token);
 #else
 					upStream.Dispose();
 #endif
