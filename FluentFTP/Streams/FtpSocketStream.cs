@@ -17,7 +17,6 @@ using FluentFTP.Streams;
 
 namespace FluentFTP {
 
-
 	/// <summary>
 	/// Stream class used for talking. Used by FtpClient, extended by FtpDataStream
 	/// </summary>
@@ -818,7 +817,7 @@ namespace FluentFTP {
 			ar = BaseStream.BeginWrite(buffer, offset, count, null, null);
 			bool success = ar.AsyncWaitHandle.WaitOne(m_writeTimeout, true);
 			if (!success) {
-				ConnectionState = FtpConnectionState.PendingDisconnect;
+			    ConnectionState = FtpConnectionState.PendingDisconnect;
 				Close();
 				throw new TimeoutException("Timed out trying to write data to the socket stream!");
 			}
@@ -1777,7 +1776,8 @@ namespace FluentFTP {
 		//
 		// To be called from Async:
 		// CloseAsync()
-		// DisposeAsync()
+		// DisposeAsync()  <-- legacy, calls DisposeAsync(CancellationToken defaul)
+		// DisposeAsync(CancellationToken)
 		//
 
 		//
@@ -1932,23 +1932,22 @@ namespace FluentFTP {
 		/// CloseAsync, disconnects from server
 		/// </summary>
 #if NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
-		public virtual ValueTask CloseAsync(CancellationToken token = default(CancellationToken)) {
+		public virtual async ValueTask CloseAsync(CancellationToken token = default(CancellationToken)) {
 #else
-		public virtual Task CloseAsync(CancellationToken token = default(CancellationToken)) {
+		public virtual async Task CloseAsync(CancellationToken token = default(CancellationToken)) {
 #endif
-			return token.CanBeCanceled && IsTls13Upload() ? DisposeAsync(token) : DisposeAsync();
+			await(token.CanBeCanceled? DisposeAsync(token) : DisposeAsync());
 		}
+
 
 		/// <summary>
 		/// DisposeAsync, disconnects from server
 		/// </summary>
 #if NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
 		public override ValueTask DisposeAsync() => DisposeAsync(default);
-
 		internal async ValueTask DisposeAsync(CancellationToken token) {
 #else
-		public Task DisposeAsync() => DisposeAsync(default);
-
+		public /*override*/Task DisposeAsync() => DisposeAsync(default);
 		internal async Task DisposeAsync(CancellationToken token) {
 #endif
 			await DisposeAsyncCore(token);
@@ -1960,7 +1959,6 @@ namespace FluentFTP {
 		/// </summary>
 #if NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
 		protected ValueTask DisposeAsyncCore() => DisposeAsyncCore(default);
-
 		private async ValueTask DisposeAsyncCore(CancellationToken token) {
 #else
 		protected Task DisposeAsyncCore() => DisposeAsyncCore(default);

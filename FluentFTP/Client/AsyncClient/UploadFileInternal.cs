@@ -1,15 +1,13 @@
 ﻿using System;
-using System.IO;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
-using FluentFTP.Streams;
-using FluentFTP.Helpers;
-using FluentFTP.Exceptions;
+using System.IO;
+using System.Security.Authentication;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Security.Authentication;
+
 using FluentFTP.Client.Modules;
+using FluentFTP.Exceptions;
+using FluentFTP.Helpers;
 
 namespace FluentFTP {
 	public partial class AsyncFtpClient {
@@ -334,9 +332,9 @@ namespace FluentFTP {
 			catch (Exception ex1) {
 				// close stream before throwing error
 				try {
-					if (upStream is FtpDataStream data) {
-						data.ConnectionState = FtpConnectionState.PendingDisconnect;
-						await data.DisposeAsync();
+					if (upStream != null) {
+						((FtpDataStream)upStream).ConnectionState = FtpConnectionState.PendingDisconnect;
+						await ((FtpDataStream)upStream).DisposeAsync(token);
 					}
 				}
 				catch (Exception) {
@@ -366,12 +364,10 @@ namespace FluentFTP {
 			try {
 				// if resume possible
 				if (ex.IsResumeAllowed()) {
-					// A failed upload should not wait for the peer to close.
-					if (upStream is FtpDataStream data) {
-						data.ConnectionState = FtpConnectionState.PendingDisconnect;
-					}
+					// dispose the old bugged out stream
+					((FtpDataStream)upStream).ConnectionState = FtpConnectionState.PendingDisconnect;
 #if NET5_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-					await upStream.DisposeAsync();
+					await upStream.DisposeAsync(token);
 #else
 					upStream.Dispose();
 #endif
