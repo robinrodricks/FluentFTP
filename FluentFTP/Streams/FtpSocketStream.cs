@@ -1776,7 +1776,8 @@ namespace FluentFTP {
 		//
 		// To be called from Async:
 		// CloseAsync()
-		// DisposeAsync()
+		// DisposeAsync()  <-- legacy, calls DisposeAsync(CancellationToken defaul)
+		// DisposeAsync(CancellationToken)
 		//
 
 		//
