@@ -1,15 +1,17 @@
 ﻿using System;
-using System.IO;
 using System.Collections.Generic;
+using System.Data;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
-using FluentFTP.Streams;
-using FluentFTP.Helpers;
-using FluentFTP.Exceptions;
+using System.Security.Authentication;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Security.Authentication;
+
 using FluentFTP.Client.Modules;
+using FluentFTP.Exceptions;
+using FluentFTP.Helpers;
+using FluentFTP.Streams;
 
 namespace FluentFTP {
 	public partial class AsyncFtpClient {
@@ -335,6 +337,7 @@ namespace FluentFTP {
 				// close stream before throwing error
 				try {
 					if (upStream != null) {
+						((FtpDataStream)upStream).ConnectionState = FtpConnectionState.PendingDisconnect;
 						await ((FtpDataStream)upStream).DisposeAsync();
 					}
 				}
@@ -366,6 +369,7 @@ namespace FluentFTP {
 				// if resume possible
 				if (ex.IsResumeAllowed()) {
 					// dispose the old bugged out stream
+					((FtpDataStream)upStream).ConnectionState = FtpConnectionState.PendingDisconnect;
 #if NET5_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
 					await upStream.DisposeAsync();
 #else

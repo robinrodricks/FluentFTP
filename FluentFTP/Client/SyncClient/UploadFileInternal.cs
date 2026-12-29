@@ -327,6 +327,7 @@ namespace FluentFTP {
 				// close stream before throwing error
 				try {
 					if (upStream != null) {
+						((FtpDataStream)upStream).ConnectionState = FtpConnectionState.PendingDisconnect;
 						((FtpDataStream)upStream).Dispose();
 					}
 				}
@@ -353,6 +354,7 @@ namespace FluentFTP {
 				// if resume possible
 				if (ex.IsResumeAllowed()) {
 					// dispose the old bugged out stream
+					((FtpDataStream)upStream).ConnectionState = FtpConnectionState.PendingDisconnect;
 					upStream.Dispose();
 					LogWithPrefix(FtpTraceLevel.Info, "Attempting upload resume at position " + remotePosition);
 
