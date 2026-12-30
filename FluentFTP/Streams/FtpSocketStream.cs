@@ -1801,6 +1801,7 @@ namespace FluentFTP {
 		/// Disconnects from server
 		/// </summary>
 		protected new void Dispose() {
+			bool drainUpload = IsTls13Upload();
 			if (IsControlConnection) {
 				if (Client.Status.NoopDaemonEnable) {
 					Client.Status.NoopDaemonEnable = false;
@@ -1808,7 +1809,7 @@ namespace FluentFTP {
 				}
 			}
 			else {
-				Client.Status.NoopDaemonCmdMode = true;
+				Client.Status.NoopDaemonCmdMode = !drainUpload;
 			}
 
 			ConnectionState = FtpConnectionState.Disconnected;
@@ -1822,6 +1823,9 @@ namespace FluentFTP {
 
 			if (m_sslStream != null) {          // Connection was a standard .NET SslStream (actually FtpSslStream)
 				DisposeSslStream();
+				if (drainUpload) {
+					DrainUploadAsync().GetAwaiter().GetResult();
+				}
 				DisposeNetStream();
 			}
 			else if (m_customStream != null) {  // Connection was a custom Stream (typically: FluentFTP.GnuTLS)
@@ -1841,6 +1845,41 @@ namespace FluentFTP {
 			m_socket = null;
 
 			IsDisposed = true;
+		}
+
+		private bool IsTls13Upload() {
+			const SslProtocols tls13 = (SslProtocols)12288; // SslProtocols.Tls13 is missing on older targets.
+			if (this is not FtpDataStream data || m_sslStream == null || ConnectionState != FtpConnectionState.Connected) {
+				return false;
+			}
+
+			var command = data.CommandStatus.Command;
+			bool upload = command != null && (command.StartsWith("STOR ", StringComparison.OrdinalIgnoreCase) ||
+				command.StartsWith("APPE ", StringComparison.OrdinalIgnoreCase));
+			return upload && m_sslStream.IsAuthenticated && m_sslStream.SslProtocol == tls13;
+		}
+
+		// Uploads leave TLS 1.3 session tickets unread. Closing with pending input can reset the
+		// connection and discard queued writes. After close_notify, send FIN and drain to EOF.
+		private async Task DrainUploadAsync(CancellationToken token = default) {
+			try {
+				m_socket.Shutdown(SocketShutdown.Send);
+				using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+				// Even with infinite reads configured, limit cleanup to the default data read timeout.
+				timeout.CancelAfter(ReadTimeout > 0 ? ReadTimeout : 15000);
+				// Older NetworkStream implementations cannot cancel a pending read without closing the socket.
+				using var registration = timeout.Token.Register(DisposeSocket);
+				await m_netStream.CopyToAsync(Stream.Null, 4096, timeout.Token).ConfigureAwait(false);
+			}
+			catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException or OperationCanceledException) {
+				if (!token.IsCancellationRequested) {
+					((IInternalFtpClient)Client).LogStatus(FtpTraceLevel.Verbose, "Error draining the upload connection: " + ex.Message);
+				}
+			}
+			finally {
+				// Until the upload finishes, the NOOP daemon must leave the transfer reply for the caller.
+				Client.Status.NoopDaemonCmdMode = true;
+			}
 		}
 
 		internal void DisposeSslStream() {
@@ -1926,6 +1965,7 @@ namespace FluentFTP {
 
 		private async Task DisposeAsyncCore(CancellationToken token) {
 #endif
+			bool drainUpload = !token.IsCancellationRequested && IsTls13Upload();
 			if (IsControlConnection) {
 				if (Client.Status.NoopDaemonEnable) {
 					Client.Status.NoopDaemonEnable = false;
@@ -1933,7 +1973,7 @@ namespace FluentFTP {
 				}
 			}
 			else {
-				Client.Status.NoopDaemonCmdMode = true;
+				Client.Status.NoopDaemonCmdMode = !drainUpload;
 			}
 
 			ConnectionState = FtpConnectionState.Disconnected;
@@ -1947,6 +1987,9 @@ namespace FluentFTP {
 
 			if (m_sslStream != null) {             // Connection was a standard .NET SslStream (actually FtpSslStream)
 				await DisposeSslStreamAsync();
+				if (drainUpload) {
+					await DrainUploadAsync(token);
+				}
 				await DisposeNetStreamAsync();
 			}
 			else if (m_customStream != null) {      // Connection was a custom Stream (typically: FluentFTP.GnuTLS)
